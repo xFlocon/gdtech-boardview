@@ -42,6 +42,8 @@ class CanvasCore:
 
     def _core_init(self):
         self.board = None
+        self.ai_marks = []
+        self.ai_focus = None
         self.opts = ViewOptions()
         self.side = TOP
         self.rotation = 0

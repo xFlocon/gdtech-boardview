@@ -1083,6 +1083,10 @@ class GLBoardCanvas(QOpenGLWidget, CanvasCore):
             return
         try:
             self._paint()
+            if self.ai_marks:
+                from .ai_panel import paint_measurements
+                with QPainter(self) as painter:
+                    paint_measurements(self, painter)
         except Exception:
             import traceback
             traceback.print_exc()

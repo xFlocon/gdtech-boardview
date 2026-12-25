@@ -282,6 +282,9 @@ class BoardCanvas(QWidget, CanvasCore):
         p = QPainter(self)
         try:
             self._paint(p)
+            if self.ai_marks:
+                from .ai_panel import paint_measurements
+                paint_measurements(self, p)
         except Exception:
             import traceback
             traceback.print_exc()

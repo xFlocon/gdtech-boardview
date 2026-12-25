@@ -1,5 +1,10 @@
 # GDTech BoardView
 
+> **Fork não oficial** do [GDTech BoardView original](https://github.com/GDTechinfo/gdtech-boardview),
+> criado pela **GDTech Informática**, a quem pertencem os créditos pelo projeto original.
+> Este fork só adiciona o **Assistente de reparo (IA)** no menu **Ferramentas**,
+> para ajudar quem está começando no diagnóstico de placas.
+
 Visualizador de **boardview** gratuito e de código aberto, para quem conserta placas — placas de vídeo,
 placas-mãe, notebooks. Abre os formatos mais comuns (.tvw, .fz, .brd, .bdv, .cad, .bvr, .cst, .pcb...),
 mostra o **esquema em PDF** lado a lado e tem ferramentas de bancada: caçar curto, seguir a rede, notas,
@@ -10,13 +15,13 @@ Criado por **GDTech Informática** — [YouTube](https://youtube.com/GDTechinfor
 
 > *Free, open-source boardview viewer for Windows and Linux (UI in Brazilian Portuguese). Opens .tvw, .fz,
 > .brd, .bdv, .cad, .bvr, .cst, .pcb and more, with a built-in PDF schematic viewer and repair tools.
-> Downloads in [Releases](../../releases/latest).*
+> Downloads in [Releases](https://github.com/GDTechinfo/gdtech-boardview/releases/latest).*
 
 ![GDTech BoardView](docs/img/preview_gpu.png)
 
 ## Download
 
-Pegue a versão mais nova em **[Releases](../../releases/latest)**:
+Baixe a versão oficial da GDTech (sem o assistente deste fork) em **[Releases](https://github.com/GDTechinfo/gdtech-boardview/releases/latest)**:
 
 | Arquivo | Para quem |
 |---|---|
@@ -117,6 +122,31 @@ padrão: **Arquivo → Chaves de descriptografia**.
 | Esc | limpar seleção |
 
 Todos os atalhos podem ser trocados em **Ferramentas → Atalhos de teclado e mouse**.
+
+## Assistente de reparo com IA
+
+Abra uma placa e vá a **Ferramentas → Assistente de reparo (IA)…**. O assistente abre em uma janela
+independente, que pode ser movida para outro monitor. Clique em **Configurar provedor…** nessa janela.
+Escolha **9Router**, **OpenAI**, **OpenRouter**, **Ollama**, **LM Studio** ou informe a URL base de outro
+serviço compatível com **OpenAI Chat Completions**. Use o ID exato do modelo ou combo, como aparece
+no painel do provedor ou em `GET /v1/models`. Para 9Router local, a URL padrão é `http://localhost:20128/v1`.
+A chave é opcional quando o servidor não exige autenticação. No Linux, a chave digitada do **9Router**
+fica no chaveiro da sessão (Secret Service, com `secret-tool` disponível) e é reutilizada ao reabrir o app. Para remover a chave,
+apague o campo **Chave API** e salve. Os outros provedores mantêm chaves digitadas só na sessão.
+O 9Router também aceita `NINEROUTER_URL`, `NINEROUTER_MODEL` e `NINEROUTER_KEY` no ambiente.
+Endereços remotos usam HTTPS; servidores locais podem usar HTTP.
+
+Descreva o defeito, por exemplo: **“A GPU não liga. Quais redes de alimentação PCIe posso testar?”**.
+O painel mostra o modo, a escala manual ou automática, o estado de alimentação e os pads das duas pontas.
+Selecione uma medição e use **Localizar ponta preta** ou **Localizar ponta vermelha**. A placa muda de lado
+se necessário e uma mira com a indicação **Encoste aqui** aponta para o centro do pad. **Mostrar todas
+as marcações** volta à visão com as duas pontas (`P1` e `V1` na etapa 1). Antes de perguntar, selecione o
+conector ou cite a referência do componente para refinar os pontos enviados. Continue na mesma conversa
+com sua leitura e unidade (por exemplo, `2,3 Ω`).
+
+Só são marcados pontos existentes no recorte consultado. O arquivo de boardview, o PDF e as coordenadas
+não são enviados; o provedor recebe o relato, o histórico recente e parte dos nomes de pinos e redes.
+Quando uma rede não está identificada no arquivo, confirme a pinagem pelo esquema antes de medir.
 
 ## Rodar pelo código
 

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QFileDialog, QMessageB
                                QTableWidget, QTableWidgetItem, QHeaderView, QCompleter, QToolBar,
                                QDialog, QFormLayout, QDialogButtonBox, QPlainTextEdit, QAbstractItemView,
                                QStatusBar, QStyle, QTabBar, QStackedWidget, QListWidget, QListWidgetItem,
-                               QPushButton, QSizePolicy, QMenu, QInputDialog)
+                               QPushButton, QSizePolicy, QMenu, QInputDialog, QScrollArea, QFrame)
 
 from . import parsers
 from .board import Board
@@ -208,6 +208,16 @@ class MainWindow(QMainWindow):
 
         self._build_actions()
         self._build_docks()
+        from .ai_panel import AssistantPanel
+        self.ai_panel = AssistantPanel(self)
+        self.ai_win = QScrollArea()
+        self.ai_win.setFrameShape(QFrame.NoFrame)
+        self.ai_win.setWidgetResizable(True)
+        self.ai_win.setWidget(self.ai_panel)
+        self.ai_win.resize(540, 780)
+        ai_geometry = self.settings.value("ia/geometria")
+        if ai_geometry:
+            self.ai_win.restoreGeometry(ai_geometry)
         self._build_status()
         from .home import HomePage
         self.home = HomePage(self, user_dir(""), APP_NAME, APP_VERSION)
@@ -355,6 +365,9 @@ class MainWindow(QMainWindow):
         self.on_selection()
         self._view_changed()
         self.tools.board_changed()
+        self.ai_panel.set_board(d.board, d.canvas)
+        self.ai_win.setWindowTitle(f"Assistente de reparo (IA) — {os.path.basename(d.path)}" if d.board is not None
+                                   else "Assistente de reparo (IA)")
         if self.pdf_win is not None and self.pdf_win.isVisible():
             self.pdf_win.show_doc_pdf(d.pdf_path)
         d.canvas.setFocus()
@@ -540,6 +553,7 @@ class MainWindow(QMainWindow):
         tm.addSeparator()
         tm.addAction(QAction("Editor de tema...", self, triggered=self.edit_theme))
         tm.addAction(QAction("Atalhos de teclado e mouse...", self, triggered=self.edit_keybindings))
+        tm.addAction(QAction("Assistente de reparo (IA)…", self, triggered=self._show_ai))
         tm.addSeparator()
         tm.addAction(QAction("Preferências...", self, shortcut="Ctrl+,", triggered=self.edit_prefs))
 
@@ -867,6 +881,14 @@ class MainWindow(QMainWindow):
                                     QDockWidget.DockWidgetClosable)
         self.addDockWidget(Qt.RightDockWidgetArea, self.tools_dock)
         self._layer_list_board = None
+
+    def _show_ai(self):
+        self.ai_win.setWindowState(self.ai_win.windowState() & ~Qt.WindowMinimized)
+        self.ai_win.show()
+        self.ai_win.raise_()
+        self.ai_win.activateWindow()
+        self.ai_panel.question.setFocus()
+        self.ai_win.ensureWidgetVisible(self.ai_panel.question)
 
     # -------------------------------------------------------------- modo camadas
     def toggle_layer_mode(self, on):
@@ -1733,8 +1755,10 @@ class MainWindow(QMainWindow):
         self.open_paths([u.toLocalFile() for u in urls if u.toLocalFile()])
 
     def closeEvent(self, e):
-        # as janelas do esquema e da sucata não são filhas da principal: fecham junto aqui
-        for w in (self.pdf_win, self.donor_win, getattr(self, "_about_win", None)):
+        # Janelas independentes fecham junto com a principal.
+        if self.ai_win.windowHandle() is not None:
+            self.settings.setValue("ia/geometria", self.ai_win.saveGeometry())
+        for w in (self.ai_win, self.pdf_win, self.donor_win, getattr(self, "_about_win", None)):
             if w is not None:
                 w.close()
         self.save_session()
