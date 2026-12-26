@@ -78,7 +78,7 @@ def meter_range(step, red_net):
             "esquema, use autorange em V⎓ ou uma faixa manual acima desse máximo.")
 
 
-def chat_endpoint(base):
+def api_endpoint(base, resource):
     base = base.strip().rstrip("/")
     url = urlsplit(base)
     host = url.hostname
@@ -93,7 +93,11 @@ def chat_endpoint(base):
     # Aceita tanto o endereço do 9Router quanto uma URL base que já termina em /v1.
     if not url.path:
         base += "/v1"
-    return base + "/chat/completions"
+    return f"{base}/{resource}"
+
+
+def chat_endpoint(base):
+    return api_endpoint(base, "chat/completions")
 
 
 def candidates(board, question, selected_part=None, previous=()):

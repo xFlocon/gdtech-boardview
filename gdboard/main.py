@@ -211,9 +211,16 @@ class MainWindow(QMainWindow):
         from .ai_panel import AssistantPanel
         self.ai_panel = AssistantPanel(self)
         self.ai_win = QScrollArea()
-        self.ai_win.setFrameShape(QFrame.NoFrame)
-        self.ai_win.setWidgetResizable(True)
-        self.ai_win.setWidget(self.ai_panel)
+        self.ai_dock = QDockWidget("Assistente de reparo (IA)", self)
+        self.ai_dock.setObjectName("dock_ai")
+        self.ai_dock.setFeatures(QDockWidget.DockWidgetClosable)
+        self.ai_dock.setWidget(QScrollArea())
+        self.addDockWidget(Qt.RightDockWidgetArea, self.ai_dock)
+        self.ai_dock.hide()
+        for scroll in (self.ai_win, self.ai_dock.widget()):
+            scroll.setFrameShape(QFrame.NoFrame)
+            scroll.setWidgetResizable(True)
+        self.ai_host = None
         self.ai_win.resize(540, 780)
         ai_geometry = self.settings.value("ia/geometria")
         if ai_geometry:
@@ -240,6 +247,8 @@ class MainWindow(QMainWindow):
         st = self.settings.value("state")
         if st:
             self.restoreState(st)
+        if self.ai_host is self.ai_win:
+            self.ai_dock.hide()
 
     # -------------------------------------------------------------- canvas (GPU/CPU)
     def _make_canvas(self, renderer):
@@ -629,6 +638,17 @@ class MainWindow(QMainWindow):
         for d in self.docs:
             self._apply_prefs_to(d.canvas)
         self._update_hud()
+        host = self.ai_dock.widget() if self.prefs["ai_interface"] == "dock" else self.ai_win
+        if host is not self.ai_host:
+            visible = self.ai_panel.isVisible()
+            self.ai_win.hide()
+            self.ai_dock.hide()
+            if self.ai_host is not None:
+                self.ai_host.takeWidget()
+            host.setWidget(self.ai_panel)
+            self.ai_host = host
+            if visible:
+                self._show_ai()
 
     def _apply_prefs_to(self, c):
         p = self.prefs
@@ -883,12 +903,16 @@ class MainWindow(QMainWindow):
         self._layer_list_board = None
 
     def _show_ai(self):
-        self.ai_win.setWindowState(self.ai_win.windowState() & ~Qt.WindowMinimized)
-        self.ai_win.show()
-        self.ai_win.raise_()
-        self.ai_win.activateWindow()
+        if self.ai_host is self.ai_win:
+            self.ai_win.setWindowState(self.ai_win.windowState() & ~Qt.WindowMinimized)
+            self.ai_win.show()
+            self.ai_win.raise_()
+            self.ai_win.activateWindow()
+        else:
+            self.ai_dock.show()
+            self.ai_dock.raise_()
         self.ai_panel.question.setFocus()
-        self.ai_win.ensureWidgetVisible(self.ai_panel.question)
+        self.ai_host.ensureWidgetVisible(self.ai_panel.question)
 
     # -------------------------------------------------------------- modo camadas
     def toggle_layer_mode(self, on):

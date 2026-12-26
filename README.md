@@ -21,6 +21,8 @@ Criado por **GDTech Informática** — [YouTube](https://youtube.com/GDTechinfor
 
 ## Download
 
+Versão com IA para Arch Linux x86_64: **[AppImage do fork](https://github.com/xFlocon/gdtech-boardview/releases/latest)**.
+
 Baixe a versão oficial da GDTech (sem o assistente deste fork) em **[Releases](https://github.com/GDTechinfo/gdtech-boardview/releases/latest)**:
 
 | Arquivo | Para quem |
@@ -125,11 +127,13 @@ Todos os atalhos podem ser trocados em **Ferramentas → Atalhos de teclado e mo
 
 ## Assistente de reparo com IA
 
-Abra uma placa e vá a **Ferramentas → Assistente de reparo (IA)…**. O assistente abre em uma janela
-independente, que pode ser movida para outro monitor. Clique em **Configurar provedor…** nessa janela.
+Abra uma placa e vá a **Ferramentas → Assistente de reparo (IA)…**. Em **Ferramentas → Preferências →
+Interface da IA**, escolha entre **Janela separada** e **Painel lateral na janela principal**.
+Clique em **Configurar provedor…** no assistente.
 Escolha **9Router**, **OpenAI**, **OpenRouter**, **Ollama**, **LM Studio** ou informe a URL base de outro
-serviço compatível com **OpenAI Chat Completions**. Use o ID exato do modelo ou combo, como aparece
-no painel do provedor ou em `GET /v1/models`. Para 9Router local, a URL padrão é `http://localhost:20128/v1`.
+serviço compatível com **OpenAI Chat Completions**. Clique em **Listar modelos** para consultar o catálogo
+do provedor e escolher um ID ou combo. Também é possível digitar o ID manualmente.
+Para 9Router local, a URL padrão é `http://localhost:20128/v1`.
 A chave é opcional quando o servidor não exige autenticação. No Linux, a chave digitada do **9Router**
 fica no chaveiro da sessão (Secret Service, com `secret-tool` disponível) e é reutilizada ao reabrir o app. Para remover a chave,
 apague o campo **Chave API** e salve. Os outros provedores mantêm chaves digitadas só na sessão.

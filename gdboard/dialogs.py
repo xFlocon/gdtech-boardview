@@ -406,12 +406,16 @@ class PreferencesDialog(QDialog):
         self.ui_scale.setCurrentIndex(self._scales.index(cur) if cur in self._scales else 0)
         self.cross = QCheckBox("Vista dupla: linhas da rede ligando as duas placas")
         self.cross.setChecked(prefs.get("netweb_cross", True))
+        self.ai_interface = QComboBox()
+        self.ai_interface.addItems(["Janela separada", "Painel lateral na janela principal"])
+        self.ai_interface.setCurrentIndex(1 if prefs.get("ai_interface") == "dock" else 0)
         f3.addRow("Tamanho dos pinos (%):", self.pin_scale)
         f3.addRow("Texto dos componentes (%):", self.part_lbl)
         f3.addRow("Texto dos pinos (%):", self.pin_lbl)
         f3.addRow("Formato dos pinos:", self.square)
         f3.addRow("Lado de baixo:", self.flip_axis)
         f3.addRow("Tamanho da interface:", self.ui_scale)
+        f3.addRow("Interface da IA:", self.ai_interface)
         f3.addRow("", self.reopen)
         f3.addRow("", self.gnd_subtle)
         f3.addRow("", self.donor_auto)
@@ -460,6 +464,7 @@ class PreferencesDialog(QDialog):
         p["donor_auto_index"] = self.donor_auto.isChecked()
         p["gnd_subtle"] = self.gnd_subtle.isChecked()
         p["ui_scale"] = self._scales[self.ui_scale.currentIndex()]
+        p["ai_interface"] = "dock" if self.ai_interface.currentIndex() == 1 else "window"
         self.accept()
 
 
@@ -470,5 +475,5 @@ DEFAULT_PREFS = {
     "show_part_labels": True, "show_pin_labels": True, "show_net_names": True, "show_netweb": True,
     "show_boxes": True, "hover_info": True, "dual_view": False, "netweb_cross": True,
     "gnd_subtle": True, "show_loose": True, "show_mech": True, "show_minimap": True, "reopen_last_tabs": False, "donor_auto_index": True, "ui_scale": 100,
-    "tips_on_start": False,
+    "tips_on_start": False, "ai_interface": "window",
 }

@@ -11,6 +11,18 @@ from unittest.mock import patch
 
 
 class Provider(BaseHTTPRequestHandler):
+    def do_GET(self):
+        assert self.path == "/v1/models"
+        if self.headers.get("Authorization") != "Bearer chave-de-teste":
+            self.send_error(401)
+            return
+        data = json.dumps({"data": [{"id": "openai/modelo-teste"}, {"id": "combo-teste", "owned_by": "combo"}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_POST(self):
         assert self.path == "/v1/chat/completions"
         assert self.headers["Authorization"] == "Bearer chave-de-teste"
@@ -45,10 +57,10 @@ def main():
         from PySide6.QtCore import QTimer
         from PySide6.QtGui import QColor, QImage, QPainter
         from PySide6.QtTest import QTest
-        from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLineEdit
+        from PySide6.QtWidgets import QApplication, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton
         from gdboard.ai import Measurement, meter_range
         from gdboard.ai_panel import AssistantPanel, paint_measurements
-        from gdboard.main import MainWindow
+        from gdboard.main import MainWindow, load_prefs
 
         assert "20 V no seletor" in meter_range(Measurement("tensao_dc", 0, 1, ""), "PCIE_12V")
         assert "Sem tensão nominal" in meter_range(Measurement("tensao_dc", 0, 1, ""), "VCC")
@@ -96,15 +108,28 @@ def main():
             if sys.platform == "linux":
                 expected = os.environ.pop("NINEROUTER_KEY")
 
-                def save_key():
+                def select_model():
                     dialog = app.activeModalWidget()
+                    picker = next(combo for combo in dialog.findChildren(QComboBox) if combo.isEditable())
+                    fetch = next(button for button in dialog.findChildren(QPushButton) if button.text() == "Listar modelos")
+                    fetch.click()
+                    wait_for(fetch.isEnabled)
+                    assert any("HTTP 401" in label.text() for label in dialog.findChildren(QLabel))
                     token = next(field for field in dialog.findChildren(QLineEdit)
                                  if field.echoMode() == QLineEdit.Password)
                     QTest.keyClicks(token, expected)
+                    picker.setEditText("rascunho-manual")
+                    fetch.click()
+                    wait_for(fetch.isEnabled)
+                    assert picker.currentText() == "rascunho-manual"
+                    assert [picker.itemText(i) for i in range(picker.count())] == ["combo-teste", "openai/modelo-teste"]
+                    picker.hidePopup()
+                    picker.setCurrentIndex(0)
                     dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Save).click()
 
-                QTimer.singleShot(0, save_key)
+                QTimer.singleShot(0, select_model)
                 panel.configure()
+                assert panel.config("9Router")[1] == "combo-teste"
                 reopened = AssistantPanel(window)
                 endpoint = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
                 assert reopened.api_key("9Router", endpoint) == expected
@@ -143,6 +168,14 @@ def main():
             panel.send()
             wait_for(lambda: panel.reply is None)
             assert "Li 0,3 Ω" in panel.answer.toPlainText()
+            panel.question.setText("Rascunho da placa")
+            window._set_pref("ai_interface", "dock")
+            assert window.ai_dock.isVisible() and not window.ai_win.isVisible()
+            assert panel.window() is window and "Li 0,3 Ω" in panel.answer.toPlainText()
+            assert panel.question.text() == "Rascunho da placa"
+            assert load_prefs(window.settings)["ai_interface"] == "dock"
+            window._set_pref("ai_interface", "window")
+            assert panel.window() is window.ai_win and window.ai_win.isVisible() and not window.ai_dock.isVisible()
             window.ai_win.close()
             assert window.isVisible() and not window.ai_win.isVisible()
             window._show_ai()

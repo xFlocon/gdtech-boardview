@@ -11,9 +11,18 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
-from .ai import MODES, PROVIDERS, SYSTEM, candidates, chat_endpoint, diagnosis, meter_range
+from .ai import MODES, PROVIDERS, SYSTEM, api_endpoint, candidates, chat_endpoint, diagnosis, meter_range
 from .ai_keyring import router_key
 from .parsers import BOTH, BOTTOM, TOP
+
+
+def provider_request(endpoint, token):
+    request = QNetworkRequest(QUrl(endpoint))
+    request.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
+    request.setTransferTimeout(45_000)
+    if token:
+        request.setRawHeader(b"Authorization", f"Bearer {token}".encode())
+    return request
 
 
 @dataclass
@@ -201,12 +210,25 @@ class AssistantPanel(QWidget):
         providers = QComboBox()
         providers.addItems(PROVIDERS)
         providers.setCurrentText(self.provider())
-        url, model, token = QLineEdit(), QLineEdit(), QLineEdit()
+        url, token = QLineEdit(), QLineEdit()
+        models = QComboBox()
+        models.setEditable(True)
+        models.setInsertPolicy(QComboBox.NoInsert)
+        models.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        models.setMinimumContentsLength(24)
+        model = models.lineEdit()
         token.setEchoMode(QLineEdit.Password)
         model.setPlaceholderText("ID exato do modelo ou combo")
+        list_models = QPushButton("Listar modelos")
+        list_models.setAutoDefault(False)
+        model_row = QHBoxLayout()
+        model_row.addWidget(models, 1)
+        model_row.addWidget(list_models)
+        model_label = QLabel("&Modelo")
+        model_label.setBuddy(models)
         form.addRow("Provedor", providers)
         form.addRow("URL base", url)
-        form.addRow("Modelo", model)
+        form.addRow(model_label, model_row)
         form.addRow("Chave API", token)
         error = QLabel()
         error.setWordWrap(True)
@@ -215,9 +237,78 @@ class AssistantPanel(QWidget):
         form.addRow(buttons)
 
         saved_endpoint = saved_key = ""
+        model_reply = None
+        max_list_size = 4 * 1024 * 1024
+
+        def clear_models():
+            nonlocal model_reply
+            if model_reply is not None:
+                reply, model_reply = model_reply, None
+                reply.abort()
+            identifier = model.text()
+            models.clear()
+            model.setText(identifier)
+            list_models.setEnabled(True)
+            error.clear()
+
+        def show_models(reply):
+            nonlocal model_reply
+            reply.deleteLater()
+            if model_reply is not reply:
+                return
+            model_reply = None
+            list_models.setEnabled(True)
+            status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+            if reply.bytesAvailable() > max_list_size:
+                error.setText("Lista de modelos grande demais.")
+                return
+            if reply.error() != QNetworkReply.NoError or status != 200:
+                error.setText(f"Falha ao listar modelos (HTTP {status}). Confira a URL e a chave API." if status
+                              else "Não foi possível conectar ao provedor para listar modelos.")
+                return
+            try:
+                rows = json.loads(bytes(reply.readAll()))["data"]
+                if not isinstance(rows, list):
+                    raise ValueError
+                identifiers = sorted({item["id"] for item in rows if isinstance(item, dict)
+                                      and isinstance(item.get("id"), str) and item["id"].strip()}, key=str.casefold)
+            except (KeyError, TypeError, ValueError):
+                error.setText("O provedor não retornou uma lista de modelos compatível.")
+                return
+            if not identifiers:
+                error.setText("O provedor não informou modelos disponíveis.")
+                return
+            identifier = model.text()
+            models.addItems(identifiers)
+            models.setCurrentIndex(models.findText(identifier))
+            model.setText(identifier)
+            error.setText(f"Modelos disponíveis: {len(identifiers)}. Escolha na lista ou digite o ID.")
+            models.showPopup()
+
+        def fetch_models():
+            nonlocal model_reply
+            clear_models()
+            try:
+                endpoint = chat_endpoint(url.text())
+                catalog = api_endpoint(url.text(), "models")
+            except ValueError as exc:
+                error.setText(str(exc))
+                return
+            key = ""
+            if token.isModified():
+                key = token.text().strip()
+            elif endpoint == saved_endpoint:
+                key = saved_key or os.environ.get(PROVIDERS[providers.currentText()][2], "")
+            list_models.setEnabled(False)
+            error.setText("Consultando modelos…")
+            reply = self.network.get(provider_request(catalog, key))
+            model_reply = reply
+            reply.readyRead.connect(lambda: reply.abort() if reply.bytesAvailable() > max_list_size else None)
+            reply.finished.connect(lambda: show_models(reply))
 
         def load(name):
             nonlocal saved_endpoint, saved_key
+            clear_models()
             address, identifier = self.config(name)
             url.setText(address)
             model.setText(identifier)
@@ -226,9 +317,11 @@ class AssistantPanel(QWidget):
             persistent = name == "9Router" and sys.platform == "linux"
             token.setPlaceholderText("Opcional · salva no chaveiro" if persistent else "Opcional · só nesta sessão")
             try:
-                if persistent:
+                if address:
                     saved_endpoint = chat_endpoint(address)
-                    saved_key = router_key(saved_endpoint)
+                if persistent:
+                    if saved_endpoint:
+                        saved_key = router_key(saved_endpoint)
                 else:
                     saved_key = self.api_key(name, "")
             except ValueError as exc:
@@ -257,6 +350,10 @@ class AssistantPanel(QWidget):
             dialog.accept()
 
         providers.currentTextChanged.connect(load)
+        url.textEdited.connect(clear_models)
+        token.textEdited.connect(clear_models)
+        list_models.clicked.connect(fetch_models)
+        dialog.finished.connect(clear_models)
         buttons.accepted.connect(save)
         buttons.rejected.connect(dialog.reject)
         load(providers.currentText())
@@ -316,9 +413,10 @@ class AssistantPanel(QWidget):
             self.canvas._goto_pin_keep_zoom(pin)
             self.show_all_button.setEnabled(True)
             board_window = self.canvas.window()
-            board_window.setWindowState(board_window.windowState() & ~Qt.WindowMinimized)
-            board_window.raise_()
-            board_window.activateWindow()
+            if board_window is not self.window():
+                board_window.setWindowState(board_window.windowState() & ~Qt.WindowMinimized)
+                board_window.raise_()
+                board_window.activateWindow()
 
     def clear_probe_focus(self):
         if self.canvas is not None and self.canvas.ai_focus is not None:
@@ -355,12 +453,8 @@ class AssistantPanel(QWidget):
         context = json.dumps(list(points.values()), ensure_ascii=False)
         messages = [{"role": "system", "content": SYSTEM}, *case.history,
                     {"role": "user", "content": f"Relato: {question}\nPontos reais desta placa: {context}"}]
-        request = QNetworkRequest(QUrl(endpoint))
+        request = provider_request(endpoint, token)
         request.setHeader(QNetworkRequest.ContentTypeHeader, "application/json")
-        request.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
-        request.setTransferTimeout(45_000)
-        if token:
-            request.setRawHeader(b"Authorization", f"Bearer {token}".encode())
         payload = json.dumps({"model": model, "messages": messages, "stream": False}, ensure_ascii=False)
         case.draft = ""
         self.question.clear()
