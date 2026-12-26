@@ -142,6 +142,10 @@ Endereços remotos usam HTTPS; servidores locais podem usar HTTP.
 
 Descreva o defeito, por exemplo: **“A GPU não liga. Quais redes de alimentação PCIe posso testar?”**.
 O painel mostra o modo, a escala manual ou automática, o estado de alimentação e os pads das duas pontas.
+**Valor esperado** indica a referência quando identificável, como **12 V nominais** na rede `PCIE_12V`
+ou **10 kΩ nominais** para um resistor isolado cujo valor consta no boardview. Se o valor não estiver
+identificado, cole no relato o trecho do esquema ou datasheet com o ponto, o valor, a unidade e a condição
+de teste. A escala do multímetro não é o valor esperado, e leituras no circuito podem diferir do nominal.
 Selecione uma medição e use **Localizar ponta preta** ou **Localizar ponta vermelha**. A placa muda de lado
 se necessário e uma mira com a indicação **Encoste aqui** aponta para o centro do pad. **Mostrar todas
 as marcações** volta à visão com as duas pontas (`P1` e `V1` na etapa 1). Antes de perguntar, selecione o

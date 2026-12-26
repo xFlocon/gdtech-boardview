@@ -7,7 +7,11 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from types import SimpleNamespace
 from unittest.mock import patch
+
+
+SCHEMATIC_REFERENCE = "No esquema, U1.6 deve ter 3,3 V em standby"
 
 
 class Provider(BaseHTTPRequestHandler):
@@ -37,7 +41,10 @@ class Provider(BaseHTTPRequestHandler):
         if "0,3 Ω" in report:
             assert any("não liga" in m["content"] for m in request["messages"][1:-1])
         measurement = {"modo": "resistencia", "vermelha": red, "preta": black, "faixa_ohms": 20_000,
-                       "objetivo": "Informe a leitura."}
+                       "referencia_usuario": "No esquema, VCC e GND medem 999 Ω.", "objetivo": "Informe a leitura."}
+        if SCHEMATIC_REFERENCE in report:
+            red = next(p["id"] for p in points if p["pad"] == "U1.6")
+            measurement.update(modo="tensao_dc", vermelha=red, referencia_usuario=SCHEMATIC_REFERENCE)
         content = {"orientacao": "Meça com a placa desligada.", "medicoes": [measurement,
                    dict(measurement, vermelha=999999), dict(measurement, modo="tensao_dc", vermelha=black, preta=red)]}
         data = json.dumps({"choices": [{"message": {"content": json.dumps(content)}}]}).encode()
@@ -58,7 +65,7 @@ def main():
         from PySide6.QtGui import QColor, QImage, QPainter
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QApplication, QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton
-        from gdboard.ai import Measurement, meter_range
+        from gdboard.ai import Measurement, expected_reading, meter_range, user_reference
         from gdboard.ai_panel import AssistantPanel, paint_measurements
         from gdboard.main import MainWindow, load_prefs
 
@@ -66,6 +73,18 @@ def main():
         assert "Sem tensão nominal" in meter_range(Measurement("tensao_dc", 0, 1, ""), "VCC")
         assert "200 Ω" in meter_range(Measurement("resistencia", 0, 1, ""), "VIN")
         assert "não há faixa numérica" in meter_range(Measurement("diodo", 0, 1, ""), "VIN")
+        sample = SimpleNamespace(net=[0, 1], nets=["PP1V05", "GND"], part=[0, 0], net_is_nc=[False, False],
+                                 parts=[SimpleNamespace(name="R1", mfg="4K7 0402", pins=[0, 1])])
+        assert "1,05 V nominal" in expected_reading(sample, Measurement("tensao_dc", 0, 1, ""))
+        sample.nets[0] = "12V_5V"
+        assert "Tensão não identificada" in expected_reading(sample, Measurement("tensao_dc", 0, 1, ""))
+        assert "4,7 kΩ nominal" in expected_reading(sample, Measurement("resistencia", 0, 1, ""))
+        reading = "Li 0,3 Ω entre R1.1 e GND"
+        pad = {"pad": "R1.1", "rede": "VCC", "terra": False}
+        ground = {"pad": "TP.1", "rede": "GND", "terra": True}
+        assert not user_reference(reading, [reading], pad, ground, "resistencia")
+        other_pin = "No esquema R1.2 tem 3,3 V"
+        assert not user_reference(other_pin, [other_pin], pad, ground, "tensao_dc")
 
         def wait_for(condition):
             for _ in range(100):
@@ -146,6 +165,7 @@ def main():
             panel.steps.setCurrentRow(0)
             details = panel.measurement.toPlainText()
             assert "Escala:" in details and "20 kΩ" in details
+            assert "Valor esperado: Sem valor esperado confirmado" in details and "999 Ω" not in details
             assert "Preta (COM) — P1: pad" in details and "Vermelha (V/Ω) — V1: pad" in details
             # O compositor pode pausar a animação quando a janela separada cobre a placa.
             window.canvas.opts.smooth = False
@@ -164,10 +184,11 @@ def main():
             panel.show_all_button.click()
             assert window.canvas.ai_focus is None and len(window.canvas.ai_marks) == 2
 
-            panel.question.setText("Li 0,3 Ω. O que faço agora?")
+            panel.question.setText(f"Li 0,3 Ω. {SCHEMATIC_REFERENCE}. O que faço agora?")
             panel.send()
             wait_for(lambda: panel.reply is None)
             assert "Li 0,3 Ω" in panel.answer.toPlainText()
+            assert f"Valor esperado: Referência informada por você: “{SCHEMATIC_REFERENCE}”" in panel.measurement.toPlainText()
             panel.question.setText("Rascunho da placa")
             window._set_pref("ai_interface", "dock")
             assert window.ai_dock.isVisible() and not window.ai_win.isVisible()

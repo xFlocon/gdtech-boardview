@@ -11,7 +11,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
-from .ai import MODES, PROVIDERS, SYSTEM, api_endpoint, candidates, chat_endpoint, diagnosis, meter_range
+from .ai import MODES, PROVIDERS, SYSTEM, api_endpoint, candidates, chat_endpoint, diagnosis, expected_reading, meter_range
 from .ai_keyring import router_key
 from .parsers import BOTH, BOTTOM, TOP
 
@@ -40,6 +40,7 @@ def measurement_text(board, step, number):
 
     net = board.nets[int(board.net[step.red])]
     return (f"{number}. {MODES[step.mode]}\nEscala: {meter_range(step, net)}\n"
+            f"Valor esperado: {expected_reading(board, step)}\n"
             f"Preta (COM) — P{number}: {location(step.black)}\n"
             f"Vermelha (V/Ω) — V{number}: {location(step.red)}\n{step.purpose}")
 
@@ -481,7 +482,8 @@ class AssistantPanel(QWidget):
                 content = json.loads(data)["choices"][0]["message"]["content"]
                 if not isinstance(content, str):
                     raise ValueError("Texto ausente")
-                advice, steps, rejected = diagnosis(content, points)
+                reports = [message["content"] for message in case.history if message["role"] == "user"]
+                advice, steps, rejected = diagnosis(content, points, [*reports, question])
             except (KeyError, TypeError, IndexError, ValueError):
                 error = "Resposta incompatível. Escolha um modelo de chat capaz de responder em JSON."
             else:
